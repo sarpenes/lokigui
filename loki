@@ -1,0 +1,323 @@
+--== Başlangıç Tanımları ==--
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local humanoid = char:WaitForChild("Humanoid")
+local humanoidRootPart = char:WaitForChild("HumanoidRootPart")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+-- Karakter yeniden doğunca güncelle
+player.CharacterAdded:Connect(function(newChar)
+	char = newChar
+	humanoid = char:WaitForChild("Humanoid")
+	humanoidRootPart = char:WaitForChild("HumanoidRootPart")
+end)
+
+--== GUI Oluşturma ==--
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "Loki_GUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = game.CoreGui
+
+local function createButton(parent, text, pos, size, callback)
+	local btn = Instance.new("TextButton", parent)
+	btn.Text = text
+	btn.Position = pos
+	btn.Size = size
+	btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	btn.TextColor3 = Color3.fromRGB(255, 0, 0)
+	btn.Font = Enum.Font.Code
+	btn.TextScaled = true
+	btn.MouseButton1Click:Connect(callback)
+	return btn
+end
+
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 260, 0, 300)
+mainFrame.Position = UDim2.new(0.5, -130, 0.5, -150)
+mainFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+mainFrame.BorderColor3 = Color3.fromRGB(255, 0, 0)
+mainFrame.BorderSizePixel = 2
+mainFrame.Active = true
+mainFrame.Draggable = true
+
+local title = Instance.new("TextLabel", mainFrame)
+title.Text = "LOKI GUI"
+title.Size = UDim2.new(1, 0, 0, 25)
+title.TextScaled = true
+title.Font = Enum.Font.Code
+title.TextColor3 = Color3.fromRGB(255, 0, 0)
+title.BackgroundTransparency = 1
+
+--== Genel Ayarlar ==--
+local btnWidth = 0.3
+local btnHeight = 0.12
+local xOffsets = {0.05, 0.35, 0.65}
+local yStart = 0.1
+local yStep = 0.14
+
+--== Fly Sistemi ==--
+local flying = false
+local velocity, gyro
+local moveKeys = {W = false, A = false, S = false, D = false, Space = false, LeftShift = false}
+
+local function updateVelocity()
+	if not flying or not velocity or not gyro then return end
+	local camCF = workspace.CurrentCamera.CFrame
+	local moveVec = Vector3.zero
+
+	if moveKeys.W then moveVec += camCF.LookVector end
+	if moveKeys.S then moveVec -= camCF.LookVector end
+	if moveKeys.A then moveVec -= camCF.RightVector end
+	if moveKeys.D then moveVec += camCF.RightVector end
+	if moveKeys.Space then moveVec += camCF.UpVector end
+	if moveKeys.LeftShift then moveVec -= camCF.UpVector end
+
+	if moveVec.Magnitude > 0 then
+		velocity.Velocity = moveVec.Unit * 50
+	else
+		velocity.Velocity = Vector3.zero
+	end
+	gyro.CFrame = camCF
+end
+
+UIS.InputBegan:Connect(function(input, gpe)
+	if gpe then return end
+	local k = input.KeyCode.Name
+	if moveKeys[k] ~= nil then
+		moveKeys[k] = true
+		updateVelocity()
+	end
+end)
+
+UIS.InputEnded:Connect(function(input, gpe)
+	if gpe then return end
+	local k = input.KeyCode.Name
+	if moveKeys[k] ~= nil then
+		moveKeys[k] = false
+		updateVelocity()
+	end
+end)
+
+createButton(mainFrame, "Fly", UDim2.new(xOffsets[1], 0, yStart, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	if not humanoidRootPart then return end
+
+	if flying then
+		flying = false
+		if velocity then velocity:Destroy() velocity = nil end
+		if gyro then gyro:Destroy() gyro = nil end
+	else
+		flying = true
+		velocity = Instance.new("BodyVelocity")
+		velocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+		velocity.Velocity = Vector3.zero
+		velocity.Parent = humanoidRootPart
+
+		gyro = Instance.new("BodyGyro")
+		gyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+		gyro.P = 9e4
+		gyro.CFrame = workspace.CurrentCamera.CFrame
+		gyro.Parent = humanoidRootPart
+	end
+end)
+
+RunService.Heartbeat:Connect(updateVelocity)
+
+--== NoClip ==--
+local noclip = false
+createButton(mainFrame, "NoClip", UDim2.new(xOffsets[2], 0, yStart, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	noclip = not noclip
+end)
+
+RunService.Stepped:Connect(function()
+	if noclip then
+		for _, p in pairs(char:GetDescendants()) do
+			if p:IsA("BasePart") then p.CanCollide = false end
+		end
+	end
+end)
+
+--== Click TP ==--
+createButton(mainFrame, "Click TP", UDim2.new(xOffsets[1], 0, yStart + yStep, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	local mouse = player:GetMouse()
+	local connection
+	connection = mouse.Button1Down:Connect(function()
+		if mouse.Target then
+			local pos = mouse.Hit.Position
+			humanoidRootPart.CFrame = CFrame.new(pos + Vector3.new(0, 5, 0))
+			connection:Disconnect()
+		end
+	end)
+end)
+
+--== Fling Paneli ==--
+local flingPanel = Instance.new("Frame", screenGui)
+flingPanel.Size = UDim2.new(0, 200, 0, 90)
+flingPanel.Position = UDim2.new(0.5, -100, 0.5, 130)
+flingPanel.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+flingPanel.BorderColor3 = Color3.fromRGB(255, 0, 0)
+flingPanel.Visible = false
+flingPanel.Active = true
+flingPanel.Draggable = true
+
+local flingTextBox = Instance.new("TextBox", flingPanel)
+flingTextBox.Size = UDim2.new(1, -10, 0.4, 0)
+flingTextBox.Position = UDim2.new(0, 5, 0.1, 0)
+flingTextBox.ClearTextOnFocus = false
+flingTextBox.TextColor3 = Color3.fromRGB(255, 0, 0)
+flingTextBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+flingTextBox.Font = Enum.Font.Code
+flingTextBox.TextScaled = true
+flingTextBox.PlaceholderText = "Player Name"
+
+createButton(mainFrame, "Fling", UDim2.new(xOffsets[3], 0, yStart, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	flingPanel.Visible = not flingPanel.Visible
+end)
+
+createButton(flingPanel, "Fling it", UDim2.new(0, 0, 0.6, 0), UDim2.new(1, 0, 0.35, 0), function()
+	local target = Players:FindFirstChild(flingTextBox.Text)
+	if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+		local flingForce = Instance.new("BodyVelocity")
+		flingForce.Velocity = Vector3.new(math.random(-300, 300), 1000, math.random(-300, 300))
+		flingForce.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+		flingForce.Parent = target.Character.HumanoidRootPart
+		game.Debris:AddItem(flingForce, 0.5)
+	end
+end)
+
+--== Player Teleport ==--
+local tpPanel = Instance.new("Frame", screenGui)
+tpPanel.Size = UDim2.new(0, 200, 0, 90)
+tpPanel.Position = UDim2.new(0.5, -100, 0.5, 330)
+tpPanel.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+tpPanel.BorderColor3 = Color3.fromRGB(255, 0, 0)
+tpPanel.Visible = false
+tpPanel.Active = true
+tpPanel.Draggable = true
+
+local tpTextBox = Instance.new("TextBox", tpPanel)
+tpTextBox.Size = UDim2.new(1, -10, 0.4, 0)
+tpTextBox.Position = UDim2.new(0, 5, 0.1, 0)
+tpTextBox.TextColor3 = Color3.fromRGB(255, 0, 0)
+tpTextBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+tpTextBox.Font = Enum.Font.Code
+tpTextBox.TextScaled = true
+tpTextBox.PlaceholderText = "Player Name"
+
+createButton(mainFrame, "Teleport", UDim2.new(xOffsets[3], 0, yStart + yStep, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	tpPanel.Visible = not tpPanel.Visible
+end)
+
+createButton(tpPanel, "Teleport", UDim2.new(0, 0, 0.6, 0), UDim2.new(1, 0, 0.35, 0), function()
+	local target = Players:FindFirstChild(tpTextBox.Text)
+	if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+		humanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame + Vector3.new(0, 5, 0)
+	end
+end)
+--== ESP Sistemi ==--
+local espEnabled = false
+local espFolder = Instance.new("Folder", workspace)
+espFolder.Name = "Loki_ESP"
+
+local function clearESP()
+	for _, v in ipairs(espFolder:GetChildren()) do
+		v:Destroy()
+	end
+end
+
+local function createESPForPlayer(plr)
+	if plr == player then return end
+	if not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart") then return end
+
+	local box = Instance.new("BoxHandleAdornment")
+	box.Adornee = plr.Character:FindFirstChild("HumanoidRootPart")
+	box.AlwaysOnTop = true
+	box.ZIndex = 10
+	box.Size = Vector3.new(4, 6, 2)
+	box.Color3 = Color3.fromRGB(255, 0, 0)
+	box.Transparency = 0.25
+	box.Name = plr.Name .. "_ESP"
+	box.Parent = espFolder
+end
+
+local function updateESP()
+	if not espEnabled then return end
+	clearESP()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		createESPForPlayer(plr)
+	end
+end
+
+-- Oyuncular geldiğinde ESP güncelle
+Players.PlayerAdded:Connect(function(p)
+	p.CharacterAdded:Connect(function()
+		wait(1)
+		if espEnabled then updateESP() end
+	end)
+end)
+
+RunService.RenderStepped:Connect(function()
+	if espEnabled then
+		updateESP()
+	end
+end)
+
+--== ESP Toggle Butonu ==--
+createButton(mainFrame, "ESP Open/Close", UDim2.new(xOffsets[1], 0, yStart + yStep * 2, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	espEnabled = not espEnabled
+	if not espEnabled then
+		clearESP()
+	end
+end)
+
+--== WalkSpeed ==--
+local speedPanel = Instance.new("Frame", screenGui)
+speedPanel.Size = UDim2.new(0, 200, 0, 90)
+speedPanel.Position = UDim2.new(0.5, -100, 0.5, 230)
+speedPanel.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+speedPanel.BorderColor3 = Color3.fromRGB(255, 0, 0)
+speedPanel.Visible = false
+speedPanel.Active = true
+speedPanel.Draggable = true
+
+local speedTextBox = Instance.new("TextBox", speedPanel)
+speedTextBox.Size = UDim2.new(1, -10, 0.4, 0)
+speedTextBox.Position = UDim2.new(0, 5, 0.1, 0)
+speedTextBox.TextColor3 = Color3.fromRGB(255, 0, 0)
+speedTextBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+speedTextBox.Font = Enum.Font.Code
+speedTextBox.TextScaled = true
+speedTextBox.PlaceholderText = "WalkSpeed (sayı gir)"
+
+createButton(mainFrame, "WalkSpeed", UDim2.new(xOffsets[2], 0, yStart + yStep, 0), UDim2.new(btnWidth, 0, btnHeight, 0), function()
+	speedPanel.Visible = not speedPanel.Visible
+end)
+
+createButton(speedPanel, "Uygula", UDim2.new(0, 0, 0.6, 0), UDim2.new(1, 0, 0.35, 0), function()
+	local newSpeed = tonumber(speedTextBox.Text)
+	if newSpeed then
+		humanoid.WalkSpeed = newSpeed
+	end
+end)
+
+--== Kapatma / Yeniden Açma Butonu ==--
+local reopenButton = Instance.new("TextButton", screenGui)
+reopenButton.Text = "X"
+reopenButton.Size = UDim2.new(0, 30, 0, 30)
+reopenButton.Position = UDim2.new(1, -35, 0, 5)
+reopenButton.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+reopenButton.TextColor3 = Color3.fromRGB(255, 0, 0)
+reopenButton.Font = Enum.Font.Code
+reopenButton.TextScaled = true
+reopenButton.Visible = false
+
+createButton(mainFrame, "Close", UDim2.new(0.3, 0, 0.85, 0), UDim2.new(0.4, 0, 0.1, 0), function()
+	mainFrame.Visible = false
+	reopenButton.Visible = true
+end)
+
+reopenButton.MouseButton1Click:Connect(function()
+	mainFrame.Visible = true
+	reopenButton.Visible = false
+end)
